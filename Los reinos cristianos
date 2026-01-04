@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Torneo de los Reinos Cristianos</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=MedievalSharp&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #2c1a0b;
+            background-image: url('https://www.transparenttextures.com/patterns/parchment.png');
+            color: #4a2c0f;
+            font-family: 'MedievalSharp', cursive;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        #game-container {
+            max-width: 900px;
+            margin: auto;
+            background: rgba(255, 244, 220, 0.9);
+            padding: 30px;
+            border: 10px double #8b4513;
+            border-radius: 15px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+        h1 { font-family: 'Cinzel', serif; color: #8b0000; font-size: 3em; margin-bottom: 10px; }
+        #timer-box { font-size: 4em; color: #d63031; margin: 20px; text-shadow: 2px 2px #000; }
+        #question-display { font-size: 2em; min-height: 120px; margin: 20px; padding: 20px; border-bottom: 2px dashed #8b4513; }
+        .score-board { display: flex; justify-content: space-around; margin-top: 30px; }
+        .group-card { background: #d2b48c; padding: 10px; border: 3px solid #5d4037; border-radius: 10px; width: 15%; }
+        .score-val { font-size: 2em; display: block; }
+        button {
+            padding: 10px 20px;
+            font-size: 1.2em;
+            cursor: pointer;
+            font-family: 'MedievalSharp', cursive;
+            background: #8b4513;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin: 5px;
+        }
+        button:hover { background: #5d4037; }
+        .btn-score { background: #27ae60; font-size: 0.8em; width: 45px; margin: 2px; }
+        .btn-minus { background: #c0392b; font-size: 0.8em; }
+        #controls { margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <h1>Torneo de los Reinos</h1>
+    
+    <div id="setup">
+        <p>Cargando cronista real...</p>
+        <button onclick="startGame()">¡Empezar Desafío!</button>
+    </div>
+
+    <div id="game" style="display:none;">
+        <div id="timer-box">60</div>
+        <div id="question-display">Pulsa "Siguiente Pregunta" para empezar</div>
+        <div id="turn-info" style="font-size: 1.2em; color: #8b0000;">Turno actual: 1 punto (60s)</div>
+        
+        <div id="controls">
+            <button onclick="nextQuestion()">Siguiente Pregunta</button>
+            <button onclick="nextTurn()">Rebote / Siguiente Grupo</button>
+            <button onclick="stopTimer()" style="background:#7f8c8d;">Pausa</button>
+        </div>
+
+        <div class="score-board">
+            <script>
+                for(let i=1; i<=5; i++){
+                    document.write(`
+                        <div class="group-card">
+                            <span>Grupo ${i}</span>
+                            <span class="score-val" id="s${i}">0</span>
+                            <button class="btn-score" onclick="addScore(${i}, 1)">+1</button>
+                            <button class="btn-score" onclick="addScore(${i}, 0.5)">.5</button>
+                            <button class="btn-score" onclick="addScore(${i}, 0.25)">.25</button>
+                            <button class="btn-score btn-minus" onclick="addScore(${i}, -1)">-1</button>
+                        </div>
+                    `);
+                }
+            </script>
+        </div>
+    </div>
+</div>
+
+<script>
+    const questions = [
+        {q: "¿Qué noble venció en Covadonga en 722?", a: "Pelayo"},
+        {q: "¿En qué año invadieron los musulmanes la Península?", a: "711"},
+        {q: "¿Qué ciudad fue capital del Reino de Asturias?", a: "Oviedo"},
+        {q: "¿Qué río alcanzó Alfonso III en su expansión?", a: "Duero"},
+        {q: "¿A qué ciudad se trasladó la capital en el siglo X?", a: "León"},
+        {q: "¿Qué conde independizó Castilla?", a: "Fernán González"},
+        {q: "¿Quién unificó definitivamente Castilla y León en 1230?", a: "Fernando III"},
+        {q: "¿Qué institución votaba los impuestos en Castilla?", a: "Cortes"},
+        {q: "¿Qué asociación ganadera era muy poderosa?", a: "Mesta"},
+        {q: "¿Cómo se llamó la gran batalla de 1212?", a: "Navas de Tolosa"},
+        {q: "¿Qué estilo artístico floreció en el siglo XI?", a: "Románico"},
+        {q: "¿Qué ciudad es la 'de las tres culturas'?", a: "Toledo"},
+        {q: "¿Qué rey impulsó la Escuela de Traductores?", a: "Alfonso X"},
+        {q: "¿Cómo se llamaba la universidad fundada en 1218?", a: "Salamanca"},
+        {q: "¿Qué arte hacían los cristianos en tierras musulmanas?", a: "Mozárabe"}
+        // Aquí puedes añadir las 150 preguntas siguiendo el formato
+    ];
+
+    let currentQ = 0;
+    let timer;
+    let timeLeft = 60;
+    let turnStage = 1; // 1: 60s, 2: 30s, 3: 10s
+
+    function startGame() {
+        document.getElementById('setup').style.display = 'none';
+        document.getElementById('game').style.display = 'block';
+    }
+
+    function nextQuestion() {
+        clearInterval(timer);
+        currentQ = Math.floor(Math.random() * questions.length);
+        document.getElementById('question-display').innerText = questions[currentQ].q;
+        startPhase(1);
+    }
+
+    function startPhase(phase) {
+        turnStage = phase;
+        if(phase === 1) { timeLeft = 60; color="#27ae60"; pts="1 pto"; }
+        if(phase === 2) { timeLeft = 30; color="#e67e22"; pts="0.5 ptos"; }
+        if(phase === 3) { timeLeft = 10; color="#c0392b"; pts="0.25 ptos"; }
+        
+        document.getElementById('turn-info').innerText = `Turno: ${pts} (${timeLeft}s)`;
+        document.getElementById('timer-box').innerText = timeLeft;
+        document.getElementById('timer-box').style.color = color;
+        
+        clearInterval(timer);
+        timer = setInterval(() => {
+            timeLeft--;
+            document.getElementById('timer-box').innerText = timeLeft;
+            if(timeLeft <= 0) {
+                clearInterval(timer);
+                playAlarm();
+                alert("¡Tiempo agotado! Pulsa Siguiente Turno para el rebote.");
+            }
+        }, 1000);
+    }
+
+    function nextTurn() {
+        if(turnStage < 3) startPhase(turnStage + 1);
+        else alert("Pregunta terminada. Pasa a la siguiente.");
+    }
+
+    function stopTimer() { clearInterval(timer); }
+
+    function addScore(group, val) {
+        let el = document.getElementById('s' + group);
+        let current = parseFloat(el.innerText);
+        el.innerText = current + val;
+        clearInterval(timer); // Para el tiempo al acertar
+    }
+
+    function playAlarm() {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+        osc.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 1);
+    }
+</script>
+
+</body>
+</html>
